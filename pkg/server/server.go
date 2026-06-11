@@ -31,6 +31,7 @@ import (
 
 	"kubevirt.io/vhostuser-network-binding-plugin/pkg/callback"
 	"kubevirt.io/vhostuser-network-binding-plugin/pkg/domain"
+	"kubevirt.io/vhostuser-network-binding-plugin/pkg/dra/driver"
 )
 
 type InfoServer struct {
@@ -52,7 +53,15 @@ func (s InfoServer) Info(_ context.Context, _ *hooksInfo.InfoParams) (*hooksInfo
 	}, nil
 }
 
-type V1alpha2Server struct{}
+// V1alpha2Server implements the KubeVirt hooks v1alpha2 gRPC server.
+type V1alpha2Server struct {
+	draDriver driver.DRADriver
+}
+
+// NewV1alpha2Server returns a V1alpha2Server backed by the given DRADriver.
+func NewV1alpha2Server(draDriver driver.DRADriver) V1alpha2Server {
+	return V1alpha2Server{draDriver: draDriver}
+}
 
 func (s V1alpha2Server) OnDefineDomain(_ context.Context, params *hooksV1alpha2.OnDefineDomainParams) (*hooksV1alpha2.OnDefineDomainResult, error) {
 	vmi := &vmschema.VirtualMachineInstance{}
@@ -60,7 +69,7 @@ func (s V1alpha2Server) OnDefineDomain(_ context.Context, params *hooksV1alpha2.
 		return nil, fmt.Errorf("failed to unmarshal VMI: %v", err)
 	}
 
-	vhostuserConfigurator, err := domain.NewVhostUserNetworkConfigurator(vmi.Spec.Domain.Devices.Interfaces, vmi.Spec.Networks)
+	vhostuserConfigurator, err := domain.NewVhostUserNetworkConfigurator(vmi, s.draDriver)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create vhostuser configurator: %v", err)
 	}

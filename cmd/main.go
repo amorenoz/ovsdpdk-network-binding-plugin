@@ -24,8 +24,6 @@ import (
 	"os"
 	"path/filepath"
 
-	srv "kubevirt.io/vhostuser-network-binding-plugin/pkg/server"
-
 	"google.golang.org/grpc"
 
 	"kubevirt.io/kubevirt/pkg/hooks"
@@ -33,11 +31,17 @@ import (
 	hooksV1alpha2 "kubevirt.io/kubevirt/pkg/hooks/v1alpha2"
 
 	"kubevirt.io/client-go/log"
+
+	draMetadata "kubevirt.io/vhostuser-network-binding-plugin/pkg/dra/metadata"
+	"kubevirt.io/vhostuser-network-binding-plugin/pkg/dra/ovsdpdk"
+	srv "kubevirt.io/vhostuser-network-binding-plugin/pkg/server"
 )
 
 const hookSocket = "vhostuser.sock"
 
 func main() {
+	draDriver := ovsdpdk.NewOvsDpdkDriver(draMetadata.DRAMetadata{})
+
 	socketPath := filepath.Join(hooks.HookSocketsSharedDirectory, hookSocket)
 	socket, err := net.Listen("unix", socketPath)
 	if err != nil {
@@ -53,7 +57,7 @@ func main() {
 
 	server := grpc.NewServer([]grpc.ServerOption{}...)
 	hooksInfo.RegisterInfoServer(server, srv.InfoServer{Version: "v1alpha2"})
-	hooksV1alpha2.RegisterCallbacksServer(server, srv.V1alpha2Server{})
+	hooksV1alpha2.RegisterCallbacksServer(server, srv.NewV1alpha2Server(draDriver))
 
 	log.Log.Infof("Starting hook server exposing 'info' and '%s' services on socket %q", socketPath, "v1alpha2")
 	if err := server.Serve(socket); err != nil {
